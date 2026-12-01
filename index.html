@@ -56,10 +56,12 @@ footer{color:var(--muted);font-size:12px;margin-top:14px}
 <body>
 <div class="wrap">
   <header>
-    <h1>Fulfillment KPI <small>T2C Mall · Đơn tự fulfill (không gồm FBS, Sỉ)</small></h1>
+    <h1>Fulfillment KPI <small>T2C Mall · Đơn tự fulfill (không gồm FBS, Sỉ) · <b id="period"></b></small></h1>
     <div class="controls">
-      <label for="month">Tháng</label>
-      <select id="month"></select>
+      <label for="m_from">Từ</label>
+      <select id="m_from"></select>
+      <label for="m_to">Đến</label>
+      <select id="m_to"></select>
       <button id="reload">Tải lại</button>
     </div>
   </header>
@@ -76,8 +78,8 @@ footer{color:var(--muted);font-size:12px;margin-top:14px}
   <div class="grid kpi4s section">
     <div class="card kpi small"><div class="label">Đơn xử lý <span class="help" tabindex="0" data-tip="Tổng đơn các kênh (không gồm Sỉ, đã loại đơn hủy, theo ngày đặt hàng) − đơn FBS (Shopee xử lý). Đơn Top Value vẫn được tính.">?</span></div><div class="value" id="s_don">–</div><div class="sub" id="s_don_sub"></div></div>
     <div class="card kpi small"><div class="label">Doanh thu tự fulfill <span class="help" tabindex="0" data-tip="Doanh thu theo công thức Sales Dashboard, không gồm đơn FBS và Sỉ. DT/đơn = Doanh thu tự fulfill ÷ Đơn xử lý.">?</span></div><div class="value" id="s_dt">–</div><div class="sub" id="s_dt_sub"></div></div>
-    <div class="card kpi small"><div class="label">Tổng giờ công <span class="help" tabindex="0" data-tip="Tổng cột &quot;Tổng giờ&quot; sheet Luong (HC + OT) trong tháng. Hiện chưa gồm giờ HC của full-time.">?</span></div><div class="value" id="s_gio">–</div><div class="sub" id="s_gio_sub"></div></div>
-    <div class="card kpi small"><div class="label">Nhân sự <span class="help" tabindex="0" data-tip="Số mã nhân viên có giờ làm > 0 trong tháng, chia Full-time / Part-time theo cột &quot;Hình thức làm việc&quot; sheet Luong.">?</span></div><div class="value" id="s_ns">–</div><div class="sub" id="s_ns_sub"></div></div>
+    <div class="card kpi small"><div class="label">Tổng giờ công <span class="help" tabindex="0" data-tip="Part-time: tổng giờ HC + OT ở sheet Luong_PT. Full-time: giờ HC chuẩn (Headcount Luong_FT × 8h × 26 ngày) + giờ OT ở Luong_PT. Đến T7/2026 nhân sự còn gộp nên toàn bộ tính theo giờ chuẩn.">?</span></div><div class="value" id="s_gio">–</div><div class="sub" id="s_gio_sub"></div></div>
+    <div class="card kpi small"><div class="label">Nhân sự <span class="help" tabindex="0" data-tip="Đến T7/2026: nhân sự còn gộp → lấy cột Headcount sheet Luong_FT làm tổng. Từ T8/2026: Full-time = Headcount Luong_FT; Part-time = số mã nhân viên Part-time khác nhau ở Luong_PT.">?</span></div><div class="value" id="s_ns">–</div><div class="sub" id="s_ns_sub"></div></div>
   </div>
 
   <div class="grid charts section">
@@ -119,7 +121,7 @@ var DEMO_DATA = [
 ];
 
 var LAST_AT = null;
-var NUM_FIELDS = ['don_tong','don_fbs','don_si','doanh_thu','gio_hc','gio_ot','sl_ft','sl_pt','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong'];
+var NUM_FIELDS = ['ns_gop','don_tong','don_fbs','don_si','doanh_thu','gio_hc','gio_ot','sl_ft','sl_pt','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong'];
 var DATA = [];
 var CHARTS = {};
 
@@ -203,20 +205,36 @@ function calc(d){
 function fmt(n,dec){ if(n==null||isNaN(n)) return '–'; return n.toLocaleString('vi-VN',{minimumFractionDigits:dec||0,maximumFractionDigits:dec||0}); }
 function fmtBn(n){ return fmt(n/1e9,2)+' tỷ'; }
 function mLabel(t){ return 'T'+parseInt(t.slice(4),10)+'/'+t.slice(0,4); }
+var CMP_LABEL = 'tháng trước';
 function deltaHtml(cur,prev,higherIsGood,unit,dec){
-  if(cur==null||prev==null) return '<span>Không có tháng trước</span>';
+  if(cur==null||prev==null) return '<span>Không có '+CMP_LABEL+' để so sánh</span>';
   var diff = cur-prev, pct = prev? diff/prev*100 : 0;
   var good = higherIsGood ? diff>0 : diff<0;
   var cls = diff===0 ? '' : (good?'up':'down');
   var arrow = diff>0?'▲':(diff<0?'▼':'■');
-  return '<span class="delta '+cls+'">'+arrow+' '+fmt(Math.abs(diff),dec)+(unit||'')+' ('+fmt(Math.abs(pct),1)+'%)</span> so với tháng trước';
+  return '<span class="delta '+cls+'">'+arrow+' '+fmt(Math.abs(diff),dec)+(unit||'')+' ('+fmt(Math.abs(pct),1)+'%)</span> so với '+CMP_LABEL;
 }
 function showBanner(msg){ var b=document.getElementById('banner'); b.innerHTML=msg; b.style.display='block'; }
 function setText(id,v){ document.getElementById(id).innerHTML = v; }
 
 /* ---------- Render ---------- */
-function renderMonth(idx){
-  var m = DATA.map(calc), c = m[idx], p = idx>0 ? m[idx-1] : null;
+/* Gộp nhiều tháng: cộng thành phần rồi tính lại tỷ lệ; nhân sự = trung bình tháng */
+var SUM_FIELDS = ['don_tong','don_fbs','doanh_thu','gio_hc','gio_ot','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong'];
+function agg(rows){
+  if(!rows.length) return null;
+  var o = {thang: rows[rows.length-1].thang, ns_gop: 0, sl_ft: 0, sl_pt: 0};
+  SUM_FIELDS.forEach(function(f){ o[f] = 0; });
+  rows.forEach(function(r){
+    SUM_FIELDS.forEach(function(f){ o[f] += r[f]||0; });
+    o.sl_ft += r.sl_ft||0; o.sl_pt += r.sl_pt||0; if(r.ns_gop) o.ns_gop = 1;
+  });
+  o.sl_ft = Math.round(o.sl_ft/rows.length); o.sl_pt = Math.round(o.sl_pt/rows.length);
+  return o;
+}
+function renderKPI(iFrom, iTo){
+  var n = iTo-iFrom+1, cur = DATA.slice(iFrom, iTo+1), prv = iFrom-n >= 0 ? DATA.slice(iFrom-n, iFrom) : [];
+  var raw = agg(cur), c = calc(raw), p = prv.length ? calc(agg(prv)) : null;
+  CMP_LABEL = n===1 ? 'tháng trước' : n+' tháng liền trước';
   setText('k_prod', fmt(c.prod,1));
   setText('d_prod', deltaHtml(c.prod, p&&p.prod, true, '', 1));
   setText('k_pack', fmt(c.pack)+' đ');
@@ -232,18 +250,16 @@ function renderMonth(idx){
   setText('s_dt_sub', 'DT / đơn: '+fmt(c.don?c.dt/c.don:null)+' đ');
   setText('s_gio', fmt(c.gio)+' h');
   setText('s_gio_sub', 'HC '+fmt(c.gio_hc)+' h · OT '+fmt(c.gio_ot)+' h ('+fmt(c.gio?c.gio_ot/c.gio*100:null,1)+'%)');
-  setText('s_ns', fmt(c.sl_ft+c.sl_pt));
-  setText('s_ns_sub', 'Full-time '+fmt(c.sl_ft)+' · Part-time '+fmt(c.sl_pt));
-
-  var rows = document.querySelectorAll('#tbl tbody tr');
-  for(var i=0;i<rows.length;i++) rows[i].className = (i===idx?'sel':'');
+  setText('s_ns', fmt(c.sl_ft+c.sl_pt) + (n>1 ? ' <small style="font-size:12px;font-weight:400;color:var(--muted)">TB/tháng</small>' : ''));
+  setText('s_ns_sub', raw.ns_gop ? 'Có tháng gộp FT + PT (chưa tách)' : 'Full-time '+fmt(c.sl_ft)+' · Part-time '+fmt(c.sl_pt));
+  setText('period', n===1 ? mLabel(DATA[iTo].thang) : mLabel(DATA[iFrom].thang)+' – '+mLabel(DATA[iTo].thang));
 }
 
 function renderTable(){
-  var m = DATA.map(calc);
+  var m = VIEW.map(calc);
   var h = '<thead><tr><th>Tháng</th><th>Đơn xử lý</th><th>Đơn FBS</th><th>Giờ công</th><th>Nhân sự</th><th>Đơn/giờ/người</th><th>Packaging/đơn</th><th>Fulfillment/đơn</th><th>DT tự fulfill (tỷ)</th><th>DT FBS (tỷ)</th><th>% FF/DT</th></tr></thead><tbody>';
   m.forEach(function(r){
-    h += '<tr><td>'+mLabel(r.thang)+'</td><td>'+fmt(r.don)+'</td><td>'+fmt(r.don_fbs)+'</td><td>'+fmt(r.gio)+'</td><td>'+fmt(r.sl_ft+r.sl_pt)+'</td><td>'+fmt(r.prod,1)+'</td><td>'+fmt(r.pack)+'</td><td>'+fmt(r.ffo)+'</td><td>'+fmt(r.dt/1e9,2)+'</td><td>'+fmt(r.dt_fbs/1e9,2)+'</td><td>'+fmt(r.pct,2)+'%</td></tr>';
+    h += '<tr'+(r.thang>=SEL_FROM && r.thang<=SEL_TO?' class="sel"':'')+'><td>'+mLabel(r.thang)+'</td><td>'+fmt(r.don)+'</td><td>'+fmt(r.don_fbs)+'</td><td>'+fmt(r.gio)+'</td><td>'+fmt(r.sl_ft+r.sl_pt)+'</td><td>'+fmt(r.prod,1)+'</td><td>'+fmt(r.pack)+'</td><td>'+fmt(r.ffo)+'</td><td>'+fmt(r.dt/1e9,2)+'</td><td>'+fmt(r.dt_fbs/1e9,2)+'</td><td>'+fmt(r.pct,2)+'%</td></tr>';
   });
   document.getElementById('tbl').innerHTML = h+'</tbody>';
 }
@@ -265,7 +281,7 @@ var LEGEND_LABELS = {
 };
 
 function renderCharts(){
-  var m = DATA.map(calc), labels = m.map(function(r){return mLabel(r.thang);});
+  var m = VIEW.map(calc), labels = m.map(function(r){return mLabel(r.thang);});
   var base = { responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, plugins:{legend:{position:'bottom'}} };
   function opts(extra){ var o = JSON.parse(JSON.stringify(base)); for(var k in extra) o[k]=extra[k]; o.plugins.legend.labels = LEGEND_LABELS; return o; }
   var tickVN = { callback:function(v){ return Number(v).toLocaleString('vi-VN'); } };
@@ -291,14 +307,36 @@ function init(){
     DATA = data; IS_DEMO = isDemo;
     if(isDemo && !CONFIG.CSV_URL && !CONFIG.API_URL) showBanner('<b>DỮ LIỆU DEMO</b> – số liệu giả lập để duyệt giao diện. Điền <code>CONFIG.CSV_URL</code> (link publish CSV của sheet Dash_data) để chạy số thật.');
     if(!DATA.length){ showBanner('Dash_data chưa có dòng nào.'); return; }
-    var sel = document.getElementById('month');
-    sel.innerHTML = DATA.map(function(r,i){ return '<option value="'+i+'">'+mLabel(r.thang)+'</option>'; }).join('');
-    sel.value = DATA.length-1;
-    sel.onchange = function(){ renderMonth(+sel.value); };
-    renderTable(); renderCharts(); renderMonth(DATA.length-1);
+    var opts = DATA.map(function(r,i){ return '<option value="'+i+'">'+mLabel(r.thang)+'</option>'; }).join('');
+    var sf = document.getElementById('m_from'), st = document.getElementById('m_to');
+    sf.innerHTML = opts; st.innerHTML = opts;
+    // Mặc định: Từ = Đến = tháng hiện tại (không có thì tháng gần nhất trước đó)
+    var now = new Date(), cur = now.getFullYear()+String(now.getMonth()+1).padStart(2,'0'), iDef = 0;
+    DATA.forEach(function(r,i){ if(r.thang <= cur) iDef = i; });
+    sf.value = iDef; st.value = iDef;
+    sf.onchange = st.onchange = applyRange;
+    applyRange();
     setText('foot', 'Nguồn: '+(isDemo?'DEMO':'Apps Script (GSheet + Supabase)')+' · Số liệu tính lúc '+(LAST_AT?new Date(LAST_AT):new Date()).toLocaleString('vi-VN'));
   });
 }
+/* Khoảng tháng đang chọn + khoảng hiển thị trên biểu đồ/bảng */
+var VIEW = [], SEL_FROM = '', SEL_TO = '';
+var CHART_MIN = '202601';   // mặc định ẩn các tháng trước mốc này khỏi biểu đồ/bảng (vẫn chọn được ở Từ)
+var CHART_MONTHS = 6;       // chọn 1 tháng thì biểu đồ hiện xu hướng 6 tháng tới tháng đó
+function applyRange(){
+  var sf = document.getElementById('m_from'), st = document.getElementById('m_to');
+  var a = +sf.value, b = +st.value;
+  if(a > b){ var t=a; a=b; b=t; sf.value=a; st.value=b; }
+  SEL_FROM = DATA[a].thang; SEL_TO = DATA[b].thang;
+  var c0 = a;
+  if(b-a+1 < 2){                               // 1 tháng: lùi tối đa 5 tháng nhưng không trước CHART_MIN
+    c0 = Math.max(0, b-(CHART_MONTHS-1));
+    while(c0 < a && DATA[c0].thang < CHART_MIN) c0++;
+  }
+  VIEW = DATA.slice(c0, b+1);
+  renderKPI(a, b); renderTable(); renderCharts();
+}
+
 document.getElementById('reload').onclick = init;
 document.getElementById('export').onclick = exportExcel;
 
@@ -310,7 +348,7 @@ document.getElementById('export').onclick = exportExcel;
 var IS_DEMO = false;
 function exportExcel(){
   if(typeof XLSX === 'undefined'){ alert('Chưa tải được thư viện xuất Excel, thử lại sau.'); return; }
-  if(!DATA.length){ alert('Chưa có dữ liệu để xuất.'); return; }
+  if(!VIEW.length){ alert('Chưa có dữ liệu để xuất.'); return; }
   var N='#,##0', D1='#,##0.0', P='0.00%';
   function c(v,z){ return {v:v, t:'n', z:z||N}; }
   function f(fx,z){ return {f:fx, t:'n', z:z||N}; }
@@ -320,7 +358,7 @@ function exportExcel(){
             'CP packaging','CP bốc xếp','Tổng CP fulfillment',
             'Đơn xử lý','Tổng giờ công','Đơn/giờ/người','CP packaging/đơn','CP fulfillment/đơn','% FF/DT','DT/đơn','DT FBS','DT tổng (không gồm Sỉ)'];
   var a1 = [h1];
-  DATA.forEach(function(d,i){
+  VIEW.forEach(function(d,i){
     var r = i+2;
     // A Tháng | B Đơn tổng | C FBS | D DT tự fulfill | E Giờ HC | F Giờ OT | G FT | H PT | I CP pack | J CP bốc xếp | K Tổng CP
     a1.push([ {v:mLabel(d.thang),t:'s'}, c(d.don_tong), c(d.don_fbs), c(d.doanh_thu), c(d.gio_hc,D1), c(d.gio_ot,D1),
@@ -335,7 +373,7 @@ function exportExcel(){
   // Sheet 2: số dash đang hiển thị
   var h2 = ['Tháng','Đơn xử lý','Tổng giờ công','Đơn/giờ/người','CP packaging/đơn','CP fulfillment/đơn','% FF/DT','DT/đơn'];
   var a2 = [h2];
-  DATA.map(calc).forEach(function(m){
+  VIEW.map(calc).forEach(function(m){
     a2.push([ {v:mLabel(m.thang),t:'s'}, c(m.don), c(m.gio,D1), c(m.prod==null?'':m.prod,D1), c(m.pack==null?'':m.pack),
       c(m.ffo==null?'':m.ffo), c(m.pct==null?'':m.pct/100,P), c(m.don?m.dt/m.don:'') ]);
   });
@@ -348,11 +386,11 @@ function exportExcel(){
     ['Đơn FBS','Supabase – cột is_fbs','Đơn Shopee có "Đơn hàng được xử lý bởi Shopee" = Yes (chỉ T2C)'],
     ['Doanh thu tự fulfill','Supabase – cột revenue','Doanh thu theo công thức Sales Dashboard, không gồm đơn FBS và Sỉ'],
     ['DT FBS / DT tổng','Supabase – cột revenue','Doanh thu đơn FBS / tổng doanh thu các kênh (không gồm Sỉ). Kiểm tra: DT tổng − DT FBS = Doanh thu tự fulfill'],
-    ['Giờ HC / Giờ OT','GSheet – sheet Luong','Tổng cột "Tổng giờ" theo Month PL, tách theo cột "Giờ làm (HC/OT)"'],
-    ['SL Full-time / Part-time','GSheet – sheet Luong','Số mã nhân viên có giờ > 0 trong tháng'],
+    ['Giờ HC / Giờ OT','GSheet – Luong_PT + Luong_FT','PT: "Tổng giờ" ở Luong_PT (HC/OT). FT: giờ HC chuẩn = Headcount Luong_FT × 8h × 26 ngày; giờ OT FT lấy ở Luong_PT. Đến T7/2026: toàn bộ theo giờ chuẩn'],
+    ['SL Full-time / Part-time','GSheet – Luong_FT / Luong_PT','Đến T7/2026: Headcount Luong_FT là tổng (ghi vào cột FT, PT = 0). Từ T8/2026: FT = Headcount Luong_FT; PT = số mã Part-time khác nhau ở Luong_PT'],
     ['CP packaging','GSheet – sheet Chi_phi_packaging','Credit − Debit, COA 72210, theo Month PL'],
     ['CP bốc xếp','GSheet – sheet Chi_phi_packaging','Credit − Debit, theo COA bốc xếp (chưa cấu hình → 0)'],
-    ['Tổng CP fulfillment','GSheet – Luong + Chi_phi_packaging','Tổng lương + toàn bộ chi phí trong sheet Chi_phi_packaging'],
+    ['Tổng CP fulfillment','GSheet – Luong_PT + Luong_FT + Chi_phi_packaging','Amount Credit ở Luong_FT (toàn bộ lương) + toàn bộ chi phí trong Chi_phi_packaging'],
     ['Đơn xử lý','Công thức','Đơn tổng − Đơn FBS'],
     ['Đơn/giờ/người','Công thức','Đơn xử lý ÷ Tổng giờ công'],
     ['CP packaging/đơn','Công thức','CP packaging ÷ Đơn xử lý'],
