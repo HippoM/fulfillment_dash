@@ -24,9 +24,10 @@ button{cursor:pointer}
 .grid{display:grid;gap:12px}
 .kpi4{grid-template-columns:repeat(4,1fr)}
 .kpi4s{grid-template-columns:repeat(4,1fr)}
+.kpi3{grid-template-columns:repeat(3,1fr)}
 .charts{grid-template-columns:1fr 1fr}
-@media(max-width:900px){.kpi4,.kpi4s,.charts{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.kpi4,.kpi4s,.charts{grid-template-columns:1fr}}
+@media(max-width:900px){.kpi4,.kpi4s,.charts{grid-template-columns:1fr 1fr}.kpi3{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:560px){.kpi4,.kpi4s,.kpi3,.charts{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
 .kpi .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
 .kpi .value{font-size:26px;font-weight:700;margin:4px 0 2px}
@@ -68,7 +69,13 @@ footer{color:var(--muted);font-size:12px;margin-top:14px}
 
   <div id="banner" class="banner" style="display:none"></div>
 
-  <div class="grid kpi4">
+  <div class="grid kpi3">
+    <div class="card kpi small"><div class="label">Tổng CP packaging <span class="help" tabindex="0" data-tip="Tổng chi phí packaging (COA 72210, Credit − Debit) của các tháng đang chọn, sheet Chi_phi_packaging.">?</span></div><div class="value" id="t_pack">–</div><div class="sub" id="t_pack_sub"></div></div>
+    <div class="card kpi small"><div class="label">Tổng lương full-time <span class="help" tabindex="0" data-tip="Lương full-time = Amount Credit (sheet Luong_FT) − lương part-time. Đến T7/2026 nhân sự còn gộp nên toàn bộ lương nằm ở đây.">?</span></div><div class="value" id="t_ft">–</div><div class="sub" id="t_ft_sub"></div></div>
+    <div class="card kpi small"><div class="label">Tổng lương part-time <span class="help" tabindex="0" data-tip="Tổng cột &quot;Tổng lương&quot; các dòng Part-time ở sheet Luong_PT. Từ T8/2026.">?</span></div><div class="value" id="t_pt">–</div><div class="sub" id="t_pt_sub"></div></div>
+  </div>
+
+  <div class="grid kpi4 section">
     <div class="card kpi main"><div class="label">Đơn / giờ / người <span class="help" tabindex="0" data-tip="Đơn xử lý ÷ Tổng giờ công (HC + OT, cả full-time và part-time) trong tháng.">?</span></div><div class="value" id="k_prod">–</div><div class="sub" id="d_prod"></div></div>
     <div class="card kpi main"><div class="label">CP packaging / đơn <span class="help" tabindex="0" data-tip="Chi phí packaging (COA 72210, Credit − Debit, gom theo Month PL) ÷ Đơn xử lý.">?</span></div><div class="value" id="k_pack">–</div><div class="sub" id="d_pack"></div></div>
     <div class="card kpi main"><div class="label">CP fulfillment / đơn <span class="help" tabindex="0" data-tip="Tổng chi phí fulfillment ÷ Đơn xử lý. Tổng chi phí = lương (FT + PT + OT) + toàn bộ chi phí trong sheet Chi_phi_packaging (packaging, bốc xếp, …).">?</span></div><div class="value" id="k_ffo">–</div><div class="sub" id="d_ffo"></div></div>
@@ -121,7 +128,7 @@ var DEMO_DATA = [
 ];
 
 var LAST_AT = null;
-var NUM_FIELDS = ['ns_gop','don_tong','don_fbs','don_si','doanh_thu','gio_hc','gio_ot','sl_ft','sl_pt','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong'];
+var NUM_FIELDS = ['ns_gop','don_tong','don_fbs','don_si','doanh_thu','gio_hc','gio_ot','sl_ft','sl_pt','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong','cp_luong_ft','cp_luong_pt'];
 var DATA = [];
 var CHARTS = {};
 
@@ -219,7 +226,9 @@ function setText(id,v){ document.getElementById(id).innerHTML = v; }
 
 /* ---------- Render ---------- */
 /* Gộp nhiều tháng: cộng thành phần rồi tính lại tỷ lệ; nhân sự = trung bình tháng */
-var SUM_FIELDS = ['don_tong','don_fbs','doanh_thu','gio_hc','gio_ot','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong'];
+var SUM_FIELDS = ['don_tong','don_fbs','doanh_thu','gio_hc','gio_ot','cp_packaging','cp_boc_xep','cp_fulfillment','dt_fbs','dt_tong','cp_luong_ft','cp_luong_pt'];
+function fmtMoney(n){ if(n==null||isNaN(n)) return '–'; return Math.abs(n)>=1e9 ? fmt(n/1e9,2)+' tỷ' : fmt(n/1e6,1)+' tr'; }
+function pctOf(a,b){ return b ? fmt(a/b*100,1)+'% tổng CP fulfillment' : ''; }
 function agg(rows){
   if(!rows.length) return null;
   var o = {thang: rows[rows.length-1].thang, ns_gop: 0, sl_ft: 0, sl_pt: 0};
@@ -235,6 +244,10 @@ function renderKPI(iFrom, iTo){
   var n = iTo-iFrom+1, cur = DATA.slice(iFrom, iTo+1), prv = iFrom-n >= 0 ? DATA.slice(iFrom-n, iFrom) : [];
   var raw = agg(cur), c = calc(raw), p = prv.length ? calc(agg(prv)) : null;
   CMP_LABEL = n===1 ? 'tháng trước' : n+' tháng liền trước';
+  var cf = raw.cp_fulfillment;
+  setText('t_pack', fmtMoney(raw.cp_packaging)); setText('t_pack_sub', pctOf(raw.cp_packaging, cf));
+  setText('t_ft', fmtMoney(raw.cp_luong_ft));    setText('t_ft_sub', pctOf(raw.cp_luong_ft, cf));
+  setText('t_pt', fmtMoney(raw.cp_luong_pt));    setText('t_pt_sub', raw.ns_gop ? 'Có tháng gộp: lương PT nằm trong lương FT' : pctOf(raw.cp_luong_pt, cf));
   setText('k_prod', fmt(c.prod,1));
   setText('d_prod', deltaHtml(c.prod, p&&p.prod, true, '', 1));
   setText('k_pack', fmt(c.pack)+' đ');
@@ -356,7 +369,7 @@ function exportExcel(){
   // Sheet 1: dữ liệu đầu vào + công thức
   var h1 = ['Tháng','Đơn tổng','Đơn FBS','Doanh thu tự fulfill','Giờ HC','Giờ OT','SL Full-time','SL Part-time',
             'CP packaging','CP bốc xếp','Tổng CP fulfillment',
-            'Đơn xử lý','Tổng giờ công','Đơn/giờ/người','CP packaging/đơn','CP fulfillment/đơn','% FF/DT','DT/đơn','DT FBS','DT tổng (không gồm Sỉ)'];
+            'Đơn xử lý','Tổng giờ công','Đơn/giờ/người','CP packaging/đơn','CP fulfillment/đơn','% FF/DT','DT/đơn','DT FBS','DT tổng (không gồm Sỉ)','Lương full-time','Lương part-time'];
   var a1 = [h1];
   VIEW.forEach(function(d,i){
     var r = i+2;
@@ -365,7 +378,7 @@ function exportExcel(){
       c(d.sl_ft), c(d.sl_pt), c(d.cp_packaging), c(d.cp_boc_xep), c(d.cp_fulfillment),
       f('B'+r+'-C'+r), f('E'+r+'+F'+r,D1),                                         // L Đơn xử lý | M Tổng giờ
       f('IF(M'+r+'=0,"",L'+r+'/M'+r+')',D1), f('IF(L'+r+'=0,"",I'+r+'/L'+r+')'), f('IF(L'+r+'=0,"",K'+r+'/L'+r+')'),
-      f('IF(D'+r+'=0,"",K'+r+'/D'+r+')',P), f('IF(L'+r+'=0,"",D'+r+'/L'+r+')'), c(d.dt_fbs||0), c(d.dt_tong||0) ]);
+      f('IF(D'+r+'=0,"",K'+r+'/D'+r+')',P), f('IF(L'+r+'=0,"",D'+r+'/L'+r+')'), c(d.dt_fbs||0), c(d.dt_tong||0), c(d.cp_luong_ft||0), c(d.cp_luong_pt||0) ]);
   });
   var ws1 = XLSX.utils.aoa_to_sheet(a1);
   ws1['!cols'] = h1.map(function(h){ return {wch: Math.max(11, h.length+2)}; });
@@ -385,6 +398,7 @@ function exportExcel(){
     ['Đơn tổng','Supabase – hàm fulfillment_orders_monthly (tháng đã khóa: v3, tháng chưa khóa: v2)','Số đơn các kênh, KHÔNG gồm Sỉ (đã loại đơn hủy), gom theo ngày đặt hàng'],
     ['Đơn FBS','Supabase – cột is_fbs','Đơn Shopee có "Đơn hàng được xử lý bởi Shopee" = Yes (chỉ T2C)'],
     ['Doanh thu tự fulfill','Supabase – cột revenue','Doanh thu theo công thức Sales Dashboard, không gồm đơn FBS và Sỉ'],
+    ['Lương full-time / part-time','GSheet – Luong_FT / Luong_PT','PT: tổng lương dòng Part-time ở Luong_PT. FT: Amount Credit (Luong_FT) − lương PT. FT + PT = toàn bộ lương trong Tổng CP fulfillment'],
     ['DT FBS / DT tổng','Supabase – cột revenue','Doanh thu đơn FBS / tổng doanh thu các kênh (không gồm Sỉ). Kiểm tra: DT tổng − DT FBS = Doanh thu tự fulfill'],
     ['Giờ HC / Giờ OT','GSheet – Luong_PT + Luong_FT','PT: "Tổng giờ" ở Luong_PT (HC/OT). FT: giờ HC chuẩn = Headcount Luong_FT × 8h × 26 ngày; giờ OT FT lấy ở Luong_PT. Đến T7/2026: toàn bộ theo giờ chuẩn'],
     ['SL Full-time / Part-time','GSheet – Luong_FT / Luong_PT','Đến T7/2026: Headcount Luong_FT là tổng (ghi vào cột FT, PT = 0). Từ T8/2026: FT = Headcount Luong_FT; PT = số mã Part-time khác nhau ở Luong_PT'],
