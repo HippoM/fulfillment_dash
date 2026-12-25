@@ -246,7 +246,10 @@ function renderKPI(iFrom, iTo){
   CMP_LABEL = n===1 ? 'tháng trước' : n+' tháng liền trước';
   var cf = raw.cp_fulfillment;
   setText('t_pack', fmtMoney(raw.cp_packaging)); setText('t_pack_sub', pctOf(raw.cp_packaging, cf));
-  setText('t_ft', fmtMoney(raw.cp_luong_ft));    setText('t_ft_sub', pctOf(raw.cp_luong_ft, cf));
+  // Tháng có Amount Credit < lương PT = sao kê lương chưa về đủ -> không hiện số FT
+  var ftPending = cur.some(function(r){ return (r.cp_luong_ft||0) < 0; });
+  if(ftPending){ setText('t_ft', '--'); setText('t_ft_sub', 'Đang cập nhật (sao kê lương chưa đủ)'); }
+  else { setText('t_ft', fmtMoney(raw.cp_luong_ft)); setText('t_ft_sub', pctOf(raw.cp_luong_ft, cf)); }
   setText('t_pt', fmtMoney(raw.cp_luong_pt));    setText('t_pt_sub', raw.ns_gop ? 'Có tháng gộp: lương PT nằm trong lương FT' : pctOf(raw.cp_luong_pt, cf));
   setText('k_prod', fmt(c.prod,1));
   setText('d_prod', deltaHtml(c.prod, p&&p.prod, true, '', 1));
@@ -378,7 +381,7 @@ function exportExcel(){
       c(d.sl_ft), c(d.sl_pt), c(d.cp_packaging), c(d.cp_boc_xep), c(d.cp_fulfillment),
       f('B'+r+'-C'+r), f('E'+r+'+F'+r,D1),                                         // L Đơn xử lý | M Tổng giờ
       f('IF(M'+r+'=0,"",L'+r+'/M'+r+')',D1), f('IF(L'+r+'=0,"",I'+r+'/L'+r+')'), f('IF(L'+r+'=0,"",K'+r+'/L'+r+')'),
-      f('IF(D'+r+'=0,"",K'+r+'/D'+r+')',P), f('IF(L'+r+'=0,"",D'+r+'/L'+r+')'), c(d.dt_fbs||0), c(d.dt_tong||0), c(d.cp_luong_ft||0), c(d.cp_luong_pt||0) ]);
+      f('IF(D'+r+'=0,"",K'+r+'/D'+r+')',P), f('IF(L'+r+'=0,"",D'+r+'/L'+r+')'), c(d.dt_fbs||0), c(d.dt_tong||0), ((d.cp_luong_ft||0) < 0 ? {v:'Đang cập nhật',t:'s'} : c(d.cp_luong_ft||0)), c(d.cp_luong_pt||0) ]);
   });
   var ws1 = XLSX.utils.aoa_to_sheet(a1);
   ws1['!cols'] = h1.map(function(h){ return {wch: Math.max(11, h.length+2)}; });
