@@ -248,9 +248,15 @@ function renderKPI(iFrom, iTo){
   var cf = raw.cp_fulfillment;
   setText('t_pack', fmtMoney(raw.cp_packaging)); setText('t_pack_sub', pctOf(raw.cp_packaging, cf));
   // Tháng có Amount Credit < lương PT = sao kê lương chưa về đủ -> không hiện số FT
-  var ftPending = cur.some(function(r){ return (r.cp_luong_ft||0) < 0; });
-  if(ftPending){ setText('t_ft', '--'); setText('t_ft_sub', 'Đang cập nhật (sao kê lương chưa đủ)'); }
-  else { setText('t_ft', fmtMoney(raw.cp_luong_ft)); setText('t_ft_sub', pctOf(raw.cp_luong_ft, cf)); }
+  // Cộng dồn các tháng đã đủ sao kê; tháng chưa đủ (lương FT âm) thì bỏ ra và ghi chú tên tháng
+  var ftOk = cur.filter(function(r){ return (r.cp_luong_ft||0) >= 0; });
+  var ftPend = cur.filter(function(r){ return (r.cp_luong_ft||0) < 0; }).map(function(r){ return mLabel(r.thang); });
+  if(!ftOk.length){ setText('t_ft', '--'); setText('t_ft_sub', 'Đang cập nhật (sao kê lương chưa đủ)'); }
+  else {
+    var ftSum = ftOk.reduce(function(s,r){ return s + (r.cp_luong_ft||0); }, 0);
+    setText('t_ft', fmtMoney(ftSum));
+    setText('t_ft_sub', ftPend.length ? 'Chưa gồm '+ftPend.join(', ')+' (sao kê lương đang cập nhật)' : pctOf(ftSum, cf));
+  }
   setText('t_pt', fmtMoney(raw.cp_luong_pt));    setText('t_pt_sub', raw.ns_gop ? 'Có tháng gộp: lương PT nằm trong lương FT' : pctOf(raw.cp_luong_pt, cf));
   setText('k_prod', fmt(c.prod,1));
   setText('d_prod', deltaHtml(c.prod, p&&p.prod, true, '', 1));
@@ -340,10 +346,14 @@ function init(){
 var VIEW = [], SEL_FROM = '', SEL_TO = '';
 var CHART_MIN = '202601';   // mặc định ẩn các tháng trước mốc này khỏi biểu đồ/bảng (vẫn chọn được ở Từ)
 var CHART_MONTHS = 6;       // chọn 1 tháng thì biểu đồ hiện xu hướng 6 tháng tới tháng đó
-function applyRange(){
+function applyRange(e){
   var sf = document.getElementById('m_from'), st = document.getElementById('m_to');
   var a = +sf.value, b = +st.value;
-  if(a > b){ var t=a; a=b; b=t; sf.value=a; st.value=b; }
+  // Từ > Đến: kéo ô còn lại theo ô vừa chọn (không đảo chỗ, tránh nhảy về tháng cũ)
+  if(a > b){
+    if(e && e.target === st){ a = b; sf.value = a; }   // vừa chọn "Đến" sớm hơn "Từ" -> Từ = Đến
+    else { b = a; st.value = b; }                      // vừa chọn "Từ" muộn hơn "Đến" -> Đến = Từ
+  }
   SEL_FROM = DATA[a].thang; SEL_TO = DATA[b].thang;
   var c0 = a;
   if(b-a+1 < 2){                               // 1 tháng: lùi tối đa 5 tháng nhưng không trước CHART_MIN
