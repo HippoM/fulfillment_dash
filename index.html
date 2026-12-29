@@ -70,14 +70,14 @@ footer{color:var(--muted);font-size:12px;margin-top:14px}
   <div id="banner" class="banner" style="display:none"></div>
 
   <div class="grid kpi3">
-    <div class="card kpi small"><div class="label">Tổng CP packaging <span class="help" tabindex="0" data-tip="Tổng chi phí packaging (COA 72210) và chi phí hỗ trợ kho (COA 72300), Credit − Debit, của các tháng đang chọn. Nguồn: sheet Chi_phi_packaging.">?</span></div><div class="value" id="t_pack">–</div><div class="sub" id="t_pack_sub"></div></div>
-    <div class="card kpi small"><div class="label">Tổng lương full-time <span class="help" tabindex="0" data-tip="Lương full-time = Amount Credit (sheet Luong_FT) − lương part-time. Đến T7/2026 nhân sự còn gộp nên toàn bộ lương nằm ở đây.">?</span></div><div class="value" id="t_ft">–</div><div class="sub" id="t_ft_sub"></div></div>
+    <div class="card kpi small"><div class="label">Tổng CP packaging <span class="help" tabindex="0" data-tip="Tổng chi phí packaging (COA 72210) và chi phí hỗ trợ kho (COA 72300), của các tháng đang chọn. Nguồn: sheet Chi_phi_packaging (Credit − Debit) + chi phí trích trước cùng COA ở sheet Fulfill_Accrual.">?</span></div><div class="value" id="t_pack">–</div><div class="sub" id="t_pack_sub"></div></div>
+    <div class="card kpi small"><div class="label">Tổng lương full-time <span class="help" tabindex="0" data-tip="Lương full-time = Amount Credit (sheet Luong_FT) + lương trích trước COA 71110 (sheet Fulfill_Accrual) − lương part-time. Đến T7/2026 nhân sự còn gộp nên toàn bộ lương nằm ở đây.">?</span></div><div class="value" id="t_ft">–</div><div class="sub" id="t_ft_sub"></div></div>
     <div class="card kpi small"><div class="label">Tổng lương part-time <span class="help" tabindex="0" data-tip="Tổng cột &quot;Tổng lương&quot; các dòng Part-time ở sheet Luong_PT. Từ T8/2026.">?</span></div><div class="value" id="t_pt">–</div><div class="sub" id="t_pt_sub"></div></div>
   </div>
 
   <div class="grid kpi4 section">
     <div class="card kpi main"><div class="label">Đơn / giờ / người <span class="help" tabindex="0" data-tip="Đơn xử lý ÷ Tổng giờ công (HC + OT, cả full-time và part-time) trong tháng.">?</span></div><div class="value" id="k_prod">–</div><div class="sub" id="d_prod"></div></div>
-    <div class="card kpi main"><div class="label">CP packaging / đơn <span class="help" tabindex="0" data-tip="(Chi phí packaging COA 72210 + chi phí hỗ trợ kho COA 72300, Credit − Debit, gom theo Month PL) ÷ Đơn xử lý.">?</span></div><div class="value" id="k_pack">–</div><div class="sub" id="d_pack"></div></div>
+    <div class="card kpi main"><div class="label">CP packaging / đơn <span class="help" tabindex="0" data-tip="(Chi phí packaging COA 72210 + chi phí hỗ trợ kho COA 72300 ở Chi_phi_packaging và Fulfill_Accrual, gom theo Month PL) ÷ Đơn xử lý.">?</span></div><div class="value" id="k_pack">–</div><div class="sub" id="d_pack"></div></div>
     <div class="card kpi main"><div class="label">CP fulfillment / đơn <span class="help" tabindex="0" data-tip="Tổng chi phí fulfillment ÷ Đơn xử lý. Tổng chi phí = lương (FT + PT + OT) + toàn bộ chi phí trong sheet Chi_phi_packaging (packaging, bốc xếp, …).">?</span></div><div class="value" id="k_ffo">–</div><div class="sub" id="d_ffo"></div></div>
     <div class="card kpi main"><div class="label">% Fulfillment / Doanh thu <span class="help" tabindex="0" data-tip="Tổng chi phí fulfillment ÷ Doanh thu tự fulfill.">?</span></div><div class="value" id="k_pct">–</div><div class="sub" id="d_pct"></div></div>
   </div>
@@ -144,6 +144,7 @@ function loadData(cb){
         });
         rows.sort(function(a,b){return a.thang<b.thang?-1:1;});
         if(j.stale) showBanner('Supabase đang chậm – đang hiển thị số tính lúc '+new Date(j.updated).toLocaleString('vi-VN')+'. Bấm "Tải lại" sau ít phút.');
+        else if(j.warning) showBanner('Một nguồn đơn hàng đang chậm ('+j.warning+'). Các tháng của nguồn đó đang dùng số đơn lần tải trước; lương, giờ công, chi phí vẫn là số mới.');
         else { try{ localStorage.setItem('ff_last_ok', JSON.stringify({at:j.updated, rows:rows})); }catch(se){} }
         LAST_AT = j.updated;
         cb(rows, false);
@@ -401,13 +402,13 @@ function exportExcel(){
     ['Đơn tổng','Supabase – hàm fulfillment_orders_monthly (tháng đã khóa: v3, tháng chưa khóa: v2)','Số đơn các kênh, KHÔNG gồm Sỉ (đã loại đơn hủy), gom theo ngày đặt hàng'],
     ['Đơn FBS','Supabase – cột is_fbs','Đơn Shopee có "Đơn hàng được xử lý bởi Shopee" = Yes (chỉ T2C)'],
     ['Doanh thu tự fulfill','Supabase – cột revenue','Doanh thu theo công thức Sales Dashboard, không gồm đơn FBS và Sỉ'],
-    ['Lương full-time / part-time','GSheet – Luong_FT / Luong_PT','PT: tổng lương dòng Part-time ở Luong_PT. FT: Amount Credit (Luong_FT) − lương PT. FT + PT = toàn bộ lương trong Tổng CP fulfillment'],
+    ['Lương full-time / part-time','GSheet – Luong_FT / Luong_PT','PT: tổng lương dòng Part-time ở Luong_PT. FT: Amount Credit (Luong_FT) + lương trích trước COA 71110 (Fulfill_Accrual) − lương PT. FT + PT = toàn bộ lương trong Tổng CP fulfillment'],
     ['DT FBS / DT tổng','Supabase – cột revenue','Doanh thu đơn FBS / tổng doanh thu các kênh (không gồm Sỉ). Kiểm tra: DT tổng − DT FBS = Doanh thu tự fulfill'],
     ['Giờ HC / Giờ OT','GSheet – Luong_PT + Luong_FT','PT: "Tổng giờ" ở Luong_PT (HC/OT). FT: giờ HC chuẩn = Headcount Luong_FT × 8h × 26 ngày; giờ OT FT lấy ở Luong_PT. Đến T7/2026: toàn bộ theo giờ chuẩn'],
     ['SL Full-time / Part-time','GSheet – Luong_FT / Luong_PT','Đến T7/2026: Headcount Luong_FT là tổng (ghi vào cột FT, PT = 0). Từ T8/2026: FT = Headcount Luong_FT; PT = số mã Part-time khác nhau ở Luong_PT'],
-    ['CP packaging','GSheet – sheet Chi_phi_packaging','Credit − Debit, COA 72210 (packaging) + COA 72300 (hỗ trợ kho), theo Month PL'],
+    ['CP packaging','GSheet – Chi_phi_packaging + Fulfill_Accrual','COA 72210 (packaging) + COA 72300 (hỗ trợ kho), theo Month PL. Chi_phi_packaging: Credit − Debit; Fulfill_Accrual: cột amount (VND), âm = hoàn nhập'],
     ['CP bốc xếp','GSheet – sheet Chi_phi_packaging','Credit − Debit, theo COA bốc xếp (chưa cấu hình → 0)'],
-    ['Tổng CP fulfillment','GSheet – Luong_PT + Luong_FT + Chi_phi_packaging','Amount Credit ở Luong_FT (toàn bộ lương) + toàn bộ chi phí trong Chi_phi_packaging'],
+    ['Tổng CP fulfillment','GSheet – Luong_FT + Chi_phi_packaging + Fulfill_Accrual','Amount Credit ở Luong_FT (toàn bộ lương) + toàn bộ chi phí trong Chi_phi_packaging + toàn bộ chi phí trích trước trong Fulfill_Accrual'],
     ['Đơn xử lý','Công thức','Đơn tổng − Đơn FBS'],
     ['Đơn/giờ/người','Công thức','Đơn xử lý ÷ Tổng giờ công'],
     ['CP packaging/đơn','Công thức','CP packaging ÷ Đơn xử lý'],
